@@ -16,5 +16,8 @@ First public release.
 - Thai / English / System language
 - Open at login
 - User-level NUT config and LaunchAgents (no `sudo`), with a working example for the Zircon PI 1200 (MEC0003)
+- Runs on Apple Silicon and Intel. The release has a **universal** app (both chips in one, recommended) plus
+  smaller single-chip `arm64` and `x86_64` builds
+- `build.sh --arch arm64|x86_64|universal` builds for either chip or both, and `--zip` packages a release file
 
 [1.0.0]: https://github.com/coolguy008-coder/UPSBar/releases/tag/v1.0.0
