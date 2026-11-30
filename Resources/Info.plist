@@ -11,5 +11,5 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSUIElement</key><true/>
-  <key>NSAppleEventsUsageDescription</key><string>ใช้สั่งปิดเครื่องอัตโนมัติเมื่อแบตเตอรี่ UPS ใกล้หมด</string>
+  <key>NSAppleEventsUsageDescription</key><string>Shuts down the Mac when the UPS battery runs low. / ใช้สั่งปิดเครื่องอัตโนมัติเมื่อแบตเตอรี่ UPS ใกล้หมด</string>
 </dict></plist>

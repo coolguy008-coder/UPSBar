@@ -3,6 +3,12 @@
 The UPS's chip (`MEC0003`, USB `0001:0000`) isn't a standard HID UPS, so macOS can't use it.
 NUT (`nutdrv_qx`, subdriver `hunnox`) reads it instead, and this app shows NUT's data in the menu bar.
 
+## Other UPS models
+The app has no UPS hard-coded: it asks upsd (`127.0.0.1:3493`) for `LIST UPS` and shows the first one,
+or the one picked in the panel when there are several. Any UPS that NUT supports works. Change `ups.conf`
+to that UPS's driver and drop the `override.*` / `runtimecal` lines if the UPS reports those itself.
+For a standard USB HID UPS that macOS already recognises, use NUT's `macosx-ups` driver.
+
 ## Pieces
 | What | Where |
 |---|---|

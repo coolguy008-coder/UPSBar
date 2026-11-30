@@ -48,16 +48,28 @@ struct UPSPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
+            if monitor.devices.count > 1 {
+                Picker("UPS", selection: Binding(
+                    get: { monitor.currentUPS ?? "" },
+                    set: { monitor.select($0) })) {
+                    ForEach(monitor.devices) { Text($0.label).tag($0.name) }
+                }
+                .pickerStyle(.menu)
+                .controlSize(.small)
+            }
             if let s = monitor.snapshot {
                 if let c = s.charge { chargeBar(c) }
                 Divider()
                 grid(s)
             } else if let e = monitor.lastError {
                 Text(e).font(.callout).foregroundStyle(.secondary)
-                Text("ตรวจว่า UPS เสียบสาย USB อยู่ และบริการ NUT ทำงานอยู่ (local.zirconups.*)")
+                Text(tr("ตรวจว่า UPS เสียบสาย USB อยู่ และบริการ NUT ทำงานอยู่ (upsd ที่ 127.0.0.1:3493)",
+                         "Check that the UPS USB cable is connected and NUT is running (upsd on 127.0.0.1:3493)."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let left = monitor.shutdownIn { shutdownBanner(left) }
+            Divider()
+            batteryAge
             Divider()
             settings
             Divider()
@@ -65,6 +77,8 @@ struct UPSPanel: View {
         }
         .padding(14)
         .frame(width: 300)
+        .environment(\.locale, monitor.language.locale)
+        .environment(\.calendar, monitor.language.calendar)
     }
 
     private var header: some View {
@@ -74,8 +88,10 @@ struct UPSPanel: View {
                 .foregroundStyle(monitor.stateColor)
                 .frame(width: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(monitor.snapshot?.vars["device.model"] ?? monitor.snapshot?.vars["ups.model"] ?? "Zircon UPS")
-                    .font(.headline)
+                Text(monitor.modelName).font(.headline)
+                if let r = monitor.ratingText {
+                    Text(r).font(.caption).foregroundStyle(.secondary)
+                }
                 Text(monitor.stateText).font(.subheadline).foregroundStyle(monitor.stateColor)
             }
             Spacer()
@@ -85,7 +101,7 @@ struct UPSPanel: View {
     private func chargeBar(_ c: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("แบตเตอรี่").font(.caption).foregroundStyle(.secondary)
+                Text(tr("แบตเตอรี่", "Battery")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text("\(Int(c))%").font(.caption.monospacedDigit().bold())
             }
@@ -96,18 +112,19 @@ struct UPSPanel: View {
 
     private func grid(_ s: UPSSnapshot) -> some View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-            row("ไฟเข้า", s.double("input.voltage").map { String(format: "%.1f V", $0) })
-            row("ไฟออก", s.double("output.voltage").map { String(format: "%.1f V", $0) })
-            row("ความถี่", s.double("input.frequency").map { String(format: "%.1f Hz", $0) })
-            row("โหลด", s.load.map { "\(Int($0))%" })
-            row("แรงดันแบต", s.double("battery.voltage").map { String(format: "%.1f V", $0) })
+            row(tr("ไฟเข้า", "Input"), s.double("input.voltage").map { String(format: "%.1f V", $0) })
+            row(tr("ไฟออก", "Output"), s.double("output.voltage").map { String(format: "%.1f V", $0) })
+            row(tr("ความถี่", "Frequency"), s.double("input.frequency").map { String(format: "%.1f Hz", $0) })
+            row(tr("โหลด", "Load"), s.load.map { "\(Int($0))%" })
+            row(tr("แรงดันแบต", "Battery voltage"), s.double("battery.voltage").map { String(format: "%.1f V", $0) })
             if let r = s.runtime {
-                row("เวลาสำรองที่เหลือ", formatRuntime(r))
+                row(tr("เวลาสำรองที่เหลือ", "Runtime left"), formatRuntime(r))
             } else if let r = s.estimatedRuntime {
-                row("เวลาสำรอง (ประมาณ)", "~" + formatRuntime(r))
+                row(tr("เวลาสำรอง (ประมาณ)", "Runtime (est.)"), "~" + formatRuntime(r))
             }
-            row("สถานะดิบ", s.vars["ups.status"])
-            row("เสียงเตือน", s.vars["ups.beeper.status"].map { $0 == "enabled" ? "เปิด" : "ปิด" })
+            row(tr("สถานะดิบ", "Raw status"), s.vars["ups.status"])
+            row(tr("เสียงเตือน", "Beeper"), s.vars["ups.beeper.status"].map {
+                $0 == "enabled" ? tr("เปิด", "On") : tr("ปิด", "Off") })
         }
         .font(.callout)
     }
@@ -122,12 +139,43 @@ struct UPSPanel: View {
         }
     }
 
+    private var batteryAge: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(tr("อายุแบตเตอรี่", "Battery age")).foregroundStyle(.secondary)
+                Spacer()
+                Text(monitor.batteryAgeText).monospacedDigit().bold()
+            }
+            HStack(spacing: 6) {
+                Text(tr("เริ่มใช้", "Installed")).font(.caption).foregroundStyle(.secondary)
+                DatePicker("", selection: Binding(
+                    get: { monitor.batteryInstalled },
+                    set: { monitor.batteryInstalled = $0 }),
+                    in: ...Date(), displayedComponents: .date)
+                    .labelsHidden()
+                    .datePickerStyle(.field)
+                    .controlSize(.small)
+                Spacer()
+                if monitor.confirmingBatteryReset {
+                    Button(tr("ยกเลิก", "Cancel")) { monitor.confirmingBatteryReset = false }
+                    Button(tr("ยืนยัน", "Confirm")) { monitor.resetBatteryAge() }
+                        .tint(.red)
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button(tr("รีเซ็ต (เปลี่ยนแบตใหม่)", "Reset (new battery)")) { monitor.confirmingBatteryReset = true }
+                }
+            }
+            .controlSize(.small)
+        }
+        .font(.callout)
+    }
+
     private func shutdownBanner(_ left: Int) -> some View {
         HStack {
             Image(systemName: "power").foregroundStyle(.red)
-            Text("จะปิดเครื่องใน \(left) วินาที").bold()
+            Text(tr("จะปิดเครื่องใน \(left) วินาที", "Shutting down in \(left) s")).bold()
             Spacer()
-            Button("ยกเลิก") { monitor.cancelShutdown() }
+            Button(tr("ยกเลิก", "Cancel")) { monitor.cancelShutdown() }
         }
         .padding(8)
         .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
@@ -135,15 +183,21 @@ struct UPSPanel: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("ปิดเครื่องอัตโนมัติเมื่อแบตต่ำ", isOn: $monitor.autoShutdown)
+            Picker(tr("ภาษา", "Language"), selection: Binding(
+                get: { monitor.language },
+                set: { monitor.language = $0 })) {
+                ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.menu)
+            Toggle(tr("ปิดเครื่องอัตโนมัติเมื่อแบตต่ำ", "Shut down Mac on low battery"), isOn: $monitor.autoShutdown)
             if monitor.autoShutdown {
-                Stepper("เมื่อแบตเหลือ \(monitor.shutdownPercent)%",
+                Stepper(tr("เมื่อแบตเหลือ \(monitor.shutdownPercent)%", "At \(monitor.shutdownPercent)% battery"),
                         value: $monitor.shutdownPercent, in: 5...80, step: 5)
                     .font(.callout)
                     .padding(.leading, 20)
             }
-            Toggle("แสดง % บนแถบเมนู", isOn: $monitor.showPercentInMenuBar)
-            Toggle("เปิดแอปเมื่อเข้าสู่ระบบ", isOn: Binding(
+            Toggle(tr("แสดง % บนแถบเมนู", "Show % in menu bar"), isOn: $monitor.showPercentInMenuBar)
+            Toggle(tr("เปิดแอปเมื่อเข้าสู่ระบบ", "Open at login"), isOn: Binding(
                 get: { monitor.launchAtLogin },
                 set: { monitor.setLaunchAtLogin($0) }))
         }
@@ -154,17 +208,18 @@ struct UPSPanel: View {
     private var footer: some View {
         HStack {
             if let t = monitor.lastUpdate {
-                Text("อัปเดต \(t.formatted(date: .omitted, time: .standard))")
+                Text(tr("อัปเดต", "Updated") + " " + t.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: monitor.language.locale, calendar: monitor.language.calendar)))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button("ออก") { NSApplication.shared.terminate(nil) }
+            Button(tr("ออก", "Quit")) { NSApplication.shared.terminate(nil) }
                 .controlSize(.small)
         }
     }
 
     private func formatRuntime(_ seconds: Double) -> String {
         let m = Int(seconds) / 60, s = Int(seconds) % 60
-        return m >= 60 ? "\(m / 60) ชม. \(m % 60) นาที" : "\(m) นาที \(s) วิ"
+        return m >= 60 ? tr("\(m / 60) ชม. \(m % 60) นาที", "\(m / 60) h \(m % 60) min")
+                        : tr("\(m) นาที \(s) วิ", "\(m) min \(s) s")
     }
 }

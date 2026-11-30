@@ -35,18 +35,30 @@ enum PowerState: Equatable {
 
 @MainActor
 final class UPSMonitor: ObservableObject {
-    nonisolated static let upsName = "zircon"
     static let pollInterval: TimeInterval = 3
+    static let discoveryInterval: TimeInterval = 30
     static let shutdownCountdown = 60
 
     @Published private(set) var snapshot: UPSSnapshot?
     @Published private(set) var lastError: String?
     @Published private(set) var lastUpdate: Date?
     @Published private(set) var shutdownIn: Int?
+    /// UPS units upsd serves, and the one being shown.
+    @Published private(set) var devices: [NUTDevice] = []
+    @Published private(set) var currentUPS: String?
+    /// The user's pick; empty = first UPS found.
+    @AppStorage("selectedUPS") private var selectedUPS = ""
 
     @AppStorage("autoShutdown") var autoShutdown = false
     @AppStorage("shutdownPercent") var shutdownPercent = 20
     @AppStorage("showPercentInMenuBar") var showPercentInMenuBar = true
+    @AppStorage(AppLanguage.defaultsKey) private var languageRaw = AppLanguage.system.rawValue
+    var language: AppLanguage {
+        get { AppLanguage(rawValue: languageRaw) ?? .system }
+        set { languageRaw = newValue.rawValue }
+    }
+    @AppStorage("batteryInstalledAt") private var batteryInstalledAt: Double = 0
+    @Published var confirmingBatteryReset = false
     @Published private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     func setLaunchAtLogin(_ on: Bool) {
@@ -60,8 +72,10 @@ final class UPSMonitor: ObservableObject {
     private var timer: Timer?
     private var countdownTimer: Timer?
     private let client = NUTClient()
+    private var lastDiscovery: Date?
 
     init() {
+        if batteryInstalledAt == 0 { batteryInstalledAt = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         poll()
         timer = Timer.scheduledTimer(withTimeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
@@ -75,6 +89,50 @@ final class UPSMonitor: ObservableObject {
         if s.onBattery { return .onBattery }
         if s.onLine { return .online }
         return .unknown
+    }
+
+    // MARK: Identity
+
+    var modelName: String {
+        let v = snapshot?.vars ?? [:]
+        let parts = [v["device.mfr"], v["device.model"] ?? v["ups.model"]].compactMap { $0 }
+        if !parts.isEmpty { return parts.joined(separator: " ") }
+        return devices.first { $0.name == currentUPS }?.label ?? currentUPS ?? "UPS"
+    }
+
+    var ratingText: String? {
+        let v = snapshot?.vars ?? [:]
+        let parts = [v["ups.power.nominal"].map { "\($0) VA" }, v["ups.realpower.nominal"].map { "\($0) W" }]
+            .compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " / ")
+    }
+
+    // MARK: Battery age
+
+    var batteryInstalled: Date {
+        get { Date(timeIntervalSince1970: batteryInstalledAt) }
+        set {
+            batteryInstalledAt = Calendar.current.startOfDay(for: newValue).timeIntervalSince1970
+            objectWillChange.send()
+        }
+    }
+
+    var batteryAgeText: String {
+        let cal = Calendar.current
+        let c = cal.dateComponents([.year, .month, .day],
+                                   from: cal.startOfDay(for: batteryInstalled),
+                                   to: cal.startOfDay(for: Date()))
+        let y = c.year ?? 0, m = c.month ?? 0, d = c.day ?? 0
+        var parts: [String] = []
+        if y > 0 { parts.append(tr("\(y) ปี", y == 1 ? "1 year" : "\(y) years")) }
+        if m > 0 { parts.append(tr("\(m) เดือน", m == 1 ? "1 month" : "\(m) months")) }
+        if d > 0 || parts.isEmpty { parts.append(tr("\(d) วัน", d == 1 ? "1 day" : "\(d) days")) }
+        return parts.joined(separator: " ")
+    }
+
+    func resetBatteryAge() {
+        batteryInstalled = Date()
+        confirmingBatteryReset = false
     }
 
     // MARK: Menu bar appearance
@@ -106,11 +164,11 @@ final class UPSMonitor: ObservableObject {
 
     var stateText: String {
         switch state {
-        case .unknown: return "กำลังตรวจสอบ…"
-        case .disconnected: return "ติดต่อ UPS ไม่ได้"
-        case .online: return "ใช้ไฟบ้าน"
-        case .onBattery: return "ไฟดับ — ใช้แบตเตอรี่"
-        case .lowBattery: return "แบตเตอรี่ใกล้หมด!"
+        case .unknown: return tr("กำลังตรวจสอบ…", "Checking…")
+        case .disconnected: return tr("ติดต่อ UPS ไม่ได้", "UPS not reachable")
+        case .online: return tr("ใช้ไฟบ้าน", "On mains power")
+        case .onBattery: return tr("ไฟดับ — ใช้แบตเตอรี่", "Power out — on battery")
+        case .lowBattery: return tr("แบตเตอรี่ใกล้หมด!", "Battery low!")
         }
     }
 
@@ -123,24 +181,62 @@ final class UPSMonitor: ObservableObject {
         }
     }
 
+    // MARK: UPS selection
+
+    func select(_ name: String) {
+        guard name != currentUPS else { return }
+        selectedUPS = name
+        currentUPS = name
+        snapshot = nil
+        previous = .unknown // no "power" notifications for the switch itself
+        poll()
+    }
+
     // MARK: Polling
+
+    private struct PollResult: Sendable {
+        var devices: [NUTDevice]?
+        var ups: String
+        var vars: [String: String]
+    }
 
     func poll() {
         let client = self.client
+        // Re-list UPS units on start, every 30 s, and after an error.
+        let discover = currentUPS == nil || lastError != nil
+            || lastDiscovery.map { Date().timeIntervalSince($0) > Self.discoveryInterval } ?? true
+        let wanted = selectedUPS.isEmpty ? currentUPS : selectedUPS
+        let known = currentUPS
         Task.detached {
             do {
-                let vars = try client.listVars(ups: Self.upsName)
-                await self.apply(.success(vars))
+                var found: [NUTDevice]?
+                var ups = known
+                if discover {
+                    let list = try client.listUPS()
+                    found = list
+                    ups = list.first { $0.name == wanted }?.name ?? list.first?.name
+                }
+                guard let ups else { throw NUTError.noUPS }
+                let vars = try client.listVars(ups: ups)
+                await self.apply(.success(PollResult(devices: found, ups: ups, vars: vars)))
             } catch {
                 await self.apply(.failure(error))
             }
         }
     }
 
-    private func apply(_ result: Result<[String: String], Error>) {
+    private func apply(_ result: Result<PollResult, Error>) {
         switch result {
-        case .success(let vars):
-            snapshot = UPSSnapshot(vars: vars)
+        case .success(let r):
+            // Drop a reply for the previous UPS that was in flight when the user switched.
+            if !selectedUPS.isEmpty, r.ups != selectedUPS,
+               (r.devices ?? devices).contains(where: { $0.name == selectedUPS }) { return }
+            if let d = r.devices { devices = d; lastDiscovery = Date() }
+            if currentUPS != r.ups {
+                if currentUPS != nil { previous = .unknown }
+                currentUPS = r.ups
+            }
+            snapshot = UPSSnapshot(vars: r.vars)
             lastError = nil
             lastUpdate = Date()
         case .failure(let err):
@@ -155,16 +251,16 @@ final class UPSMonitor: ObservableObject {
         let now = state
         defer { previous = now }
         guard previous != .unknown, now != previous else { return }
-        let charge = snapshot?.charge.map { " (แบต \(Int($0))%)" } ?? ""
+        let charge = snapshot?.charge.map { tr(" (แบต \(Int($0))%)", " (battery \(Int($0))%)") } ?? ""
         switch now {
         case .onBattery where previous == .online || previous == .disconnected:
-            notify("ไฟดับ", "UPS เปลี่ยนมาใช้แบตเตอรี่\(charge)")
+            notify(tr("ไฟดับ", "Power outage"), tr("UPS เปลี่ยนมาใช้แบตเตอรี่", "UPS switched to battery") + charge)
         case .lowBattery:
-            notify("แบตเตอรี่ UPS ใกล้หมด", "ควรบันทึกงานและปิดเครื่อง\(charge)")
+            notify(tr("แบตเตอรี่ UPS ใกล้หมด", "UPS battery low"), tr("ควรบันทึกงานและปิดเครื่อง", "Save your work and shut down") + charge)
         case .online where previous == .onBattery || previous == .lowBattery:
-            notify("ไฟกลับมาแล้ว", "UPS กลับมาใช้ไฟบ้าน\(charge)")
+            notify(tr("ไฟกลับมาแล้ว", "Power restored"), tr("UPS กลับมาใช้ไฟบ้าน", "UPS is back on mains power") + charge)
         case .disconnected:
-            notify("ติดต่อ UPS ไม่ได้", lastError ?? "")
+            notify(tr("ติดต่อ UPS ไม่ได้", "UPS not reachable"), lastError ?? "")
         default: break
         }
     }
@@ -182,8 +278,9 @@ final class UPSMonitor: ObservableObject {
         if shouldShutDown {
             guard shutdownIn == nil else { return }
             shutdownIn = Self.shutdownCountdown
-            notify("จะปิดเครื่องใน \(Self.shutdownCountdown) วินาที",
-                   "แบต UPS ต่ำ — เปิดเมนู UPS แล้วกด \"ยกเลิก\" หากไม่ต้องการปิด")
+            notify(tr("จะปิดเครื่องใน \(Self.shutdownCountdown) วินาที", "Shutting down in \(Self.shutdownCountdown) seconds"),
+                   tr("แบต UPS ต่ำ — เปิดเมนู UPS แล้วกด \"ยกเลิก\" หากไม่ต้องการปิด",
+                      "UPS battery low — open the UPS menu and click \"Cancel\" to stop it"))
             countdownTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.tick() }
             }
