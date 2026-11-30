@@ -36,7 +36,7 @@ UPS ──USB/serial/เครือข่าย──▶ driver ของ NUT �
 
 ## สิ่งที่ต้องมี
 
-- macOS 14 ขึ้นไป บนเครื่อง Apple Silicon (`build.sh` สร้างสำหรับ `arm64` ถ้าเป็น Intel ให้แก้ `-target`)
+- macOS 14 ขึ้นไป ใช้ได้ทั้ง Mac ชิป Apple Silicon และ Intel มีแอปที่สร้างไว้แล้วของทั้งสองแบบที่[หน้า Releases](https://github.com/coolguy008-coder/UPSBar/releases)
 - Xcode Command Line Tools (`xcode-select --install`) ไม่ต้องลง Xcode ตัวเต็ม
 - [Homebrew](https://brew.sh) และ NUT: `brew install nut`
 - UPS ที่ NUT รองรับ ดูได้จาก[รายชื่ออุปกรณ์ที่ NUT รองรับ (HCL)](https://networkupstools.org/stable-hcl.html)
@@ -142,7 +142,9 @@ defaults delete io.github.coolguy008-coder.upsbar
 ## คำสั่งที่ใช้บ่อย
 
 ```bash
-./build.sh --install          # สร้างและติดตั้งแอปใหม่
+./build.sh --install          # สร้างและติดตั้งแอปใหม่ (สำหรับชิปของเครื่องนี้)
+./build.sh --arch universal   # เลือกชิป: arm64, x86_64 หรือ universal (รวม Apple Silicon กับ Intel ในแอปเดียว)
+./build.sh --arch x86_64 --zip   # สร้างไฟล์ build/UPSBar-<version>-<arch>.zip ไว้แนบ release ด้วย
 swift tools/make-icon.swift   # สร้างไอคอน Resources/AppIcon.icns ใหม่ (+ AppIcon.png ไว้ดูตัวอย่าง)
 upsc myups@localhost          # ดูค่าทั้งหมดของ UPS
 launchctl kickstart -k gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver   # เริ่ม driver ใหม่ (หลังแก้ ups.conf)

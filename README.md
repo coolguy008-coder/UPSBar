@@ -36,7 +36,7 @@ polls `LIST VAR` every 3 seconds. Any device that `upsc <name>@localhost` can re
 
 ## Requirements
 
-- macOS 14 or later, Apple Silicon (`build.sh` targets `arm64`; change `-target` for Intel)
+- macOS 14 or later, on Apple Silicon or Intel. Prebuilt apps for both are on the [Releases page](https://github.com/coolguy008-coder/UPSBar/releases).
 - Xcode Command Line Tools (`xcode-select --install`). Full Xcode isn't needed.
 - [Homebrew](https://brew.sh) and NUT: `brew install nut`
 - A UPS supported by NUT. See the [NUT hardware compatibility list](https://networkupstools.org/stable-hcl.html).
@@ -143,7 +143,9 @@ Optional:
 ## Commands
 
 ```bash
-./build.sh --install          # rebuild and reinstall the app
+./build.sh --install          # rebuild and reinstall the app (for this Mac's architecture)
+./build.sh --arch universal   # build for arm64, x86_64 or universal (Apple Silicon + Intel in one app)
+./build.sh --arch x86_64 --zip   # also write build/UPSBar-<version>-<arch>.zip for a release
 swift tools/make-icon.swift   # regenerate Resources/AppIcon.icns (+ AppIcon.png preview)
 upsc myups@localhost          # dump all UPS variables
 launchctl kickstart -k gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver   # restart the driver (after editing ups.conf)
