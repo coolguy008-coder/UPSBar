@@ -25,6 +25,7 @@ for f in nut/LaunchAgents/*.plist; do envsubst '$HOME $USER' < "$f" > ~/Library/
 ## Commands
 ```bash
 ./build.sh --install          # rebuild and reinstall the app
+swift tools/make-icon.swift   # regenerate Resources/AppIcon.icns (+ AppIcon.png preview)
 upsc zircon@localhost         # dump all UPS variables
 launchctl kickstart -k gui/$(id -u)/local.zirconups.driver   # restart driver
 launchctl bootout gui/$(id -u)/local.zirconups.driver; launchctl bootout gui/$(id -u)/local.zirconups.upsd   # stop NUT

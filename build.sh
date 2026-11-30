@@ -7,6 +7,7 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 swiftc -O -parse-as-library -target arm64-apple-macos14.0 \
   Sources/*.swift -o "$APP/Contents/MacOS/ZirconUPS"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+mkdir -p "$APP/Contents/Resources" && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x ZirconUPS || true
