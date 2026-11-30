@@ -1,46 +1,187 @@
-# Zircon UPS — menu bar app for macOS
+# UPSBar: a macOS menu bar monitor for any NUT-supported UPS
 
-The UPS's chip (`MEC0003`, USB `0001:0000`) isn't a standard HID UPS, so macOS can't use it.
-NUT (`nutdrv_qx`, subdriver `hunnox`) reads it instead, and this app shows NUT's data in the menu bar.
+**English** · [ภาษาไทย](README.th.md)
 
-## Other UPS models
-The app has no UPS hard-coded: it asks upsd (`127.0.0.1:3493`) for `LIST UPS` and shows the first one,
-or the one picked in the panel when there are several. Any UPS that NUT supports works. Change `ups.conf`
-to that UPS's driver and drop the `override.*` / `runtimecal` lines if the UPS reports those itself.
-For a standard USB HID UPS that macOS already recognises, use NUT's `macosx-ups` driver.
+Version **1.0.0** ([changelog](CHANGELOG.md))
 
-## Pieces
-| What | Where |
-|---|---|
-| NUT config (user-owned) | `~/Library/Application Support/ZirconUPS/nut/` |
-| Driver + upsd launch agents | `~/Library/LaunchAgents/local.zirconups.{driver,upsd}.plist` |
-| Logs | `~/Library/Logs/ZirconUPS/` |
-| App | `~/Applications/ZirconUPS.app` (source in `Sources/`) |
+A small SwiftUI menu bar app that shows your UPS status on macOS. It reads data from
+[Network UPS Tools (NUT)](https://networkupstools.org/), so it works with **any UPS that NUT supports**,
+including the many cheap UPS units that macOS doesn't recognise on its own.
 
-The old root-owned files in `/opt/homebrew/etc/nut` aren't used.
+It started as a fix for a Zircon PI 1200, which shows up over USB as `MEC0003` and never appears in
+System Settings. Nothing in the app is specific to Zircon. Zircon is just the UPS it was first tested
+with, and its NUT config is included as an example.
 
-## Setup on a new Mac
-Requires `brew install nut`. The plists in `nut/LaunchAgents/` use `$HOME`/`$USER` placeholders, which `envsubst` fills in:
+<p align="center"><img src="docs/screenshot.png" width="313" alt="Menu bar panel showing battery, voltages, load, runtime, battery age and settings"></p>
+
+## Features
+
+- Menu bar icon that changes with the UPS state (mains, on battery with charge level, low battery, unreachable), with an optional battery %
+- Panel with make/model and VA/W rating, battery charge, input/output voltage, frequency, load, battery voltage, runtime, raw NUT status and beeper state
+- Notifications when power fails, comes back, the battery runs low, or the UPS can't be reached
+- Optional automatic Mac shutdown at low battery, with a 60-second countdown you can cancel
+- Battery age (years/months/days) with an editable install date and a reset for battery swaps
+- Finds UPS units through upsd automatically and shows a picker when there are several
+- Thai / English / follow-system UI language
+- Open at login
+
+## How it works
+
+```
+UPS ──USB/serial/net──▶ NUT driver ──▶ upsd (127.0.0.1:3493) ──▶ UPSBar.app
+```
+
+The app never talks to the UPS directly. It connects to `upsd` on `127.0.0.1:3493`, asks `LIST UPS`, and
+polls `LIST VAR` every 3 seconds. Any device that `upsc <name>@localhost` can read will show up in the app.
+
+## Requirements
+
+- macOS 14 or later, Apple Silicon (`build.sh` targets `arm64`; change `-target` for Intel)
+- Xcode Command Line Tools (`xcode-select --install`). Full Xcode isn't needed.
+- [Homebrew](https://brew.sh) and NUT: `brew install nut`
+- A UPS supported by NUT. See the [NUT hardware compatibility list](https://networkupstools.org/stable-hcl.html).
+
+## Setup
+
+Everything runs as your own user. No `sudo` and no root-owned files in `/opt/homebrew/etc/nut` are involved.
+
+### 1. Configure your UPS
+
+Edit [`nut/ups.conf`](nut/ups.conf). It currently holds the Zircon example. Replace the section with one
+for your UPS (the `[name]` is up to you). Some common cases:
+
+```ini
+# Standard USB HID UPS (APC, CyberPower, Eaton, ...)
+[myups]
+  driver = usbhid-ups
+  port = auto
+
+# A UPS macOS already recognises in System Settings: read it via macOS instead of claiming the USB device
+[myups]
+  driver = macosx-ups
+  port = auto
+
+# Megatec/Q1-protocol UPS (many generic brands), e.g. the Zircon PI 1200 / MEC0003 chip
+[myups]
+  driver = nutdrv_qx
+  port = auto
+  vendorid = 0001
+  productid = 0000
+  subdriver = hunnox
+  # ...see nut/ups.conf for the full working Zircon section
+```
+
+See the [NUT driver docs](https://networkupstools.org/docs/man/index.html#Drivers) and the HCL for the right options for your driver.
+The `override.*`, `default.battery.voltage.*` and `runtimecal` lines are only needed when the UPS doesn't
+report those values itself.
+
+### 2. Point the driver LaunchAgent at your UPS
+
+[`nut/LaunchAgents/io.github.coolguy008-coder.upsbar.driver.plist`](nut/LaunchAgents/io.github.coolguy008-coder.upsbar.driver.plist) starts
+`nutdrv_qx -a zircon`. If you used another driver or section name, change these two lines:
+
+```xml
+<string>/opt/homebrew/opt/nut/bin/nutdrv_qx</string>   <!-- your driver, e.g. .../bin/usbhid-ups -->
+<string>-a</string>
+<string>zircon</string>                                <!-- your [section] name -->
+```
+
+### 3. Install NUT config, start NUT, build the app
+
+The plists use `$HOME`/`$USER` placeholders, which `envsubst` fills in:
+
 ```bash
-D="$HOME/Library/Application Support/ZirconUPS"; mkdir -p "$D/nut" "$D/state" ~/Library/Logs/ZirconUPS
+D="$HOME/Library/Application Support/UPSBar"; mkdir -p "$D/nut" "$D/state" ~/Library/Logs/UPSBar
 cp nut/*.conf "$D/nut/"; touch "$D/nut/upsd.users"; chmod 600 "$D/nut/upsd.users"; chmod 700 "$D/state"
 for f in nut/LaunchAgents/*.plist; do envsubst '$HOME $USER' < "$f" > ~/Library/LaunchAgents/$(basename "$f"); launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$(basename "$f"); done
 ./build.sh --install
 ```
 
+Check NUT before looking at the app:
+
+```bash
+upsc -l localhost          # should list your UPS name
+upsc myups@localhost       # should dump its variables
+```
+
+If something is already listening on port 3493 (an older `upsd`, for example), stop it first.
+
+## Uninstall
+
+```bash
+# 1. Turn off open-at-login (the app has to do this itself), then quit it
+pkill -x UPSBar; sleep 1
+open ~/Applications/UPSBar.app --args --disable-login-item; sleep 3; pkill -x UPSBar
+
+# 2. Stop NUT and remove its LaunchAgents
+launchctl bootout gui/$(id -u)/io.github.coolguy008-coder.upsbar.upsd
+launchctl bootout gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver
+rm -f ~/Library/LaunchAgents/io.github.coolguy008-coder.upsbar.{driver,upsd}.plist
+
+# 3. Remove the app, its NUT config/state, logs and settings
+rm -rf ~/Applications/UPSBar.app
+rm -rf "$HOME/Library/Application Support/UPSBar" ~/Library/Logs/UPSBar
+defaults delete io.github.coolguy008-coder.upsbar
+```
+
+Optional:
+
+- `brew uninstall nut` if nothing else on your Mac uses NUT
+- Remove UPSBar under System Settings → Notifications. macOS may also keep a disabled "UPSBar" entry under
+  General → Login Items for a while. Neither does anything once the app is gone.
+
+## Files and locations
+
+| What | Where |
+|---|---|
+| NUT config (user-owned) | `~/Library/Application Support/UPSBar/nut/` |
+| NUT state / sockets | `~/Library/Application Support/UPSBar/state/` |
+| Driver + upsd LaunchAgents | `~/Library/LaunchAgents/io.github.coolguy008-coder.upsbar.{driver,upsd}.plist` |
+| Logs | `~/Library/Logs/UPSBar/` |
+| App | `~/Applications/UPSBar.app` |
+
 ## Commands
+
 ```bash
 ./build.sh --install          # rebuild and reinstall the app
 swift tools/make-icon.swift   # regenerate Resources/AppIcon.icns (+ AppIcon.png preview)
-upsc zircon@localhost         # dump all UPS variables
-launchctl kickstart -k gui/$(id -u)/local.zirconups.driver   # restart driver
-launchctl bootout gui/$(id -u)/local.zirconups.driver; launchctl bootout gui/$(id -u)/local.zirconups.upsd   # stop NUT
+upsc myups@localhost          # dump all UPS variables
+launchctl kickstart -k gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver   # restart the driver (after editing ups.conf)
+launchctl bootout gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver; launchctl bootout gui/$(id -u)/io.github.coolguy008-coder.upsbar.upsd   # stop NUT
+open ~/Applications/UPSBar.app --args --enable-login-item   # turn on open-at-login from the shell
 ```
 
 ## Notes
-- Battery pack is 24 V (2 × 12 V); `default.battery.voltage.high/low` in `ups.conf` are set to 27.4 / 20.8 V.
-- Runtime: `runtimecal = 160,100,420,50` in `ups.conf` is an **estimate** (from a comparable 1200VA/2×7Ah unit), not measured.
-  NUT only publishes `battery.runtime` while on battery. On mains, the app works out the same power-law estimate from
-  `driver.parameter.runtimecal` and shows "เวลาสำรอง (ประมาณ)". To calibrate: run on battery at a steady load until LB,
-  note seconds and `ups.load`, then update the two points.
-- Auto-shutdown is off by default. When on, it starts a 60-second countdown (you can cancel it) while on battery and either LB is set or the charge is at or below the threshold. The first time it runs, macOS asks permission for the app to control "System Events".
+
+- **Runtime.** The app shows NUT's `battery.runtime` ("Runtime left") when the driver reports it. If the
+  driver doesn't, and `runtimecal` is set, the app shows its own power-law estimate ("Runtime (est.)").
+- **Auto-shutdown** is off by default. When on, it starts a 60-second countdown (you can cancel it) while on
+  battery and either the UPS sets `LB` or the charge is at or below your threshold. The first time it runs,
+  macOS asks permission for the app to control "System Events".
+- Only `127.0.0.1:3493` is supported for now. Monitoring a remote NUT server would be a welcome contribution.
+
+### Tested hardware: Zircon PI 1200 (MEC0003, USB `0001:0000`)
+
+- Driver: `nutdrv_qx` with `subdriver = hunnox`, `langid_fix = 0x0409`, `novendor`, `noscanlangid`, `norating`
+- 24 V battery pack (2 × 12 V): `default.battery.voltage.high/low = 27.4 / 20.8`
+- The chip reports no identity, so make/model/rating come from `override.*` lines
+- `runtimecal = 160,100,420,50` is an **estimate** based on a comparable 1200 VA unit with 2 × 12 V/7 Ah batteries,
+  not a measurement. To calibrate, run on battery at a steady load until `LB`, note the seconds and `ups.load`, then
+  update the two points.
+
+If you get another UPS working, please open a PR with its `ups.conf` section.
+
+## Versioning
+
+The version lives in [`VERSION`](VERSION). `build.sh` writes it into the app as `CFBundleShortVersionString`,
+with the git commit count as the build number. The panel footer shows it, for example "UPSBar 1.0.0 (5)".
+To release, bump `VERSION`, add a [`CHANGELOG.md`](CHANGELOG.md) entry, commit, and tag `vX.Y.Z`.
+
+## Contributing
+
+Issues and pull requests are welcome. The code is plain Swift with no dependencies:
+
+- `Sources/NUTClient.swift`: tiny NUT protocol client (`LIST UPS`, `LIST VAR`)
+- `Sources/UPSMonitor.swift`: polling, state, notifications, auto-shutdown, battery age
+- `Sources/UPSBarApp.swift`: menu bar UI
+- `Sources/Localization.swift`: Thai/English strings via `tr("ไทย", "English")`

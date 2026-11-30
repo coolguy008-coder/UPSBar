@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>io.github.coolguy008-coder.upsbar.driver</string>
+  <key>ProgramArguments</key><array>
+    <string>/opt/homebrew/opt/nut/bin/nutdrv_qx</string>
+    <string>-a</string>
+    <string>zircon</string>
+    <string>-F</string>
+    <string>-u</string>
+    <string>$USER</string>
+  </array>
+  <key>EnvironmentVariables</key><dict>
+    <key>NUT_CONFPATH</key><string>$HOME/Library/Application Support/UPSBar/nut</string>
+    <key>NUT_STATEPATH</key><string>$HOME/Library/Application Support/UPSBar/state</string>
+    <key>NUT_ALTPIDPATH</key><string>$HOME/Library/Application Support/UPSBar/state</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/UPSBar/io.github.coolguy008-coder.upsbar.driver.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/UPSBar/io.github.coolguy008-coder.upsbar.driver.log</string>
+</dict></plist>

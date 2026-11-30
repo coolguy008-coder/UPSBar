@@ -15,17 +15,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 }
 
 @main
-struct ZirconUPSApp: App {
+struct UPSBarApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var monitor = UPSMonitor()
 
     init() {
-        // `open ZirconUPS.app --args --enable-login-item` / `--disable-login-item`
+        // `open UPSBar.app --args --enable-login-item` / `--disable-login-item`
         let args = CommandLine.arguments
         if args.contains("--enable-login-item") { try? SMAppService.mainApp.register() }
         if args.contains("--disable-login-item") { try? SMAppService.mainApp.unregister() }
         if args.contains("--enable-login-item") || args.contains("--disable-login-item") {
-            NSLog("ZirconUPS login item status: %d", SMAppService.mainApp.status.rawValue)
+            NSLog("UPSBar login item status: %d", SMAppService.mainApp.status.rawValue)
         }
     }
 
@@ -207,15 +207,26 @@ struct UPSPanel: View {
 
     private var footer: some View {
         HStack {
-            if let t = monitor.lastUpdate {
-                Text(tr("อัปเดต", "Updated") + " " + t.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: monitor.language.locale, calendar: monitor.language.calendar)))
-                    .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                if let t = monitor.lastUpdate {
+                    Text(tr("อัปเดต", "Updated") + " " + t.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: monitor.language.locale, calendar: monitor.language.calendar)))
+                }
+                Text(Self.versionText)
             }
+            .font(.caption).foregroundStyle(.secondary)
             Spacer()
             Button(tr("ออก", "Quit")) { NSApplication.shared.terminate(nil) }
                 .controlSize(.small)
         }
     }
+
+    /// "UPSBar 1.0.0 (5)" from the bundle's Info.plist (set by build.sh from VERSION).
+    static let versionText: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let v = info["CFBundleShortVersionString"] as? String ?? "?"
+        let b = info["CFBundleVersion"] as? String ?? "?"
+        return "UPSBar \(v) (\(b))"
+    }()
 
     private func formatRuntime(_ seconds: Double) -> String {
         let m = Int(seconds) / 60, s = Int(seconds) % 60
