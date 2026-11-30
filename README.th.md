@@ -183,3 +183,7 @@ open ~/Applications/UPSBar.app --args --enable-login-item   # เปิด "เ�
 - `Sources/UPSMonitor.swift`: การดึงข้อมูล สถานะ การแจ้งเตือน การปิดเครื่องอัตโนมัติ และอายุแบต
 - `Sources/UPSBarApp.swift`: หน้าตาแผงบนแถบเมนู
 - `Sources/Localization.swift`: ข้อความไทย/อังกฤษ ผ่าน `tr("ไทย", "English")`
+
+## สัญญาอนุญาต (License)
+
+[MIT](LICENSE) ส่วน NUT เป็นโปรเจกต์แยกที่ใช้สัญญาอนุญาตของตัวเอง (GPL-2.0+) UPSBar แค่คุยกับ NUT ผ่านโปรโตคอลเครือข่าย ไม่ได้รวมโค้ดของ NUT ไว้

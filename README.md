@@ -185,3 +185,7 @@ Issues and pull requests are welcome. The code is plain Swift with no dependenci
 - `Sources/UPSMonitor.swift`: polling, state, notifications, auto-shutdown, battery age
 - `Sources/UPSBarApp.swift`: menu bar UI
 - `Sources/Localization.swift`: Thai/English strings via `tr("ไทย", "English")`
+
+## License
+
+[MIT](LICENSE). NUT is a separate project under its own licence (GPL-2.0+). UPSBar only talks to it over the network protocol and doesn't include its code.
