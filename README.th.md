@@ -36,8 +36,8 @@ UPS ──USB/serial/เครือข่าย──▶ driver ของ NUT �
 
 ## สิ่งที่ต้องมี
 
-- macOS 14 ขึ้นไป ใช้ได้ทั้ง Mac ชิป Apple Silicon และ Intel มีแอปที่สร้างไว้แล้วของทั้งสองแบบที่[หน้า Releases](https://github.com/coolguy008-coder/UPSBar/releases)
-- Xcode Command Line Tools (`xcode-select --install`) ไม่ต้องลง Xcode ตัวเต็ม
+- macOS 14 ขึ้นไป ใช้ได้ทั้ง Mac ชิป Apple Silicon และ Intel แอปแบบ **universal** ที่[หน้า Releases](https://github.com/coolguy008-coder/UPSBar/releases/latest) ใช้ได้กับทั้งสองแบบ
+- Xcode Command Line Tools (`xcode-select --install`) ต้องใช้เฉพาะตอนสร้างแอปเอง ไม่ต้องลง Xcode ตัวเต็ม
 - [Homebrew](https://brew.sh) และ NUT: `brew install nut`
 - UPS ที่ NUT รองรับ ดูได้จาก[รายชื่ออุปกรณ์ที่ NUT รองรับ (HCL)](https://networkupstools.org/stable-hcl.html)
 
@@ -94,6 +94,16 @@ D="$HOME/Library/Application Support/UPSBar"; mkdir -p "$D/nut" "$D/state" ~/Lib
 cp nut/*.conf "$D/nut/"; touch "$D/nut/upsd.users"; chmod 600 "$D/nut/upsd.users"; chmod 700 "$D/state"
 for f in nut/LaunchAgents/*.plist; do envsubst '$HOME $USER' < "$f" > ~/Library/LaunchAgents/$(basename "$f"); launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$(basename "$f"); done
 ./build.sh --install
+```
+
+**ไม่อยากสร้างแอปเอง?** ข้ามบรรทัด `./build.sh --install` แล้วดาวน์โหลดไฟล์ **`UPSBar-<version>-universal.zip`** จาก
+[release ล่าสุด](https://github.com/coolguy008-coder/UPSBar/releases/latest) ไฟล์นี้ใช้ได้ทั้ง Mac ชิป Apple Silicon และ Intel ส่วนไฟล์ `arm64` และ `x86_64` ในหน้าเดียวกัน
+เป็นแอปเดียวกันแต่มีโค้ดของชิปเดียว ไฟล์จึงเล็กกว่า แอปยังไม่ได้ผ่านการรับรองจาก Apple (notarize) ต้องเอาเครื่องหมายกักกัน (quarantine) ออกหนึ่งครั้ง:
+
+```bash
+ditto -x -k ~/Downloads/UPSBar-*-universal.zip ~/Applications
+xattr -dr com.apple.quarantine ~/Applications/UPSBar.app
+open ~/Applications/UPSBar.app
 ```
 
 ตรวจว่า NUT อ่าน UPS ได้ก่อนไปดูในแอป:

@@ -36,8 +36,8 @@ polls `LIST VAR` every 3 seconds. Any device that `upsc <name>@localhost` can re
 
 ## Requirements
 
-- macOS 14 or later, on Apple Silicon or Intel. Prebuilt apps for both are on the [Releases page](https://github.com/coolguy008-coder/UPSBar/releases).
-- Xcode Command Line Tools (`xcode-select --install`). Full Xcode isn't needed.
+- macOS 14 or later, on Apple Silicon or Intel. The prebuilt **universal** app on the [Releases page](https://github.com/coolguy008-coder/UPSBar/releases/latest) runs on both.
+- Xcode Command Line Tools (`xcode-select --install`), only if you build the app yourself. Full Xcode isn't needed.
 - [Homebrew](https://brew.sh) and NUT: `brew install nut`
 - A UPS supported by NUT. See the [NUT hardware compatibility list](https://networkupstools.org/stable-hcl.html).
 
@@ -95,6 +95,16 @@ D="$HOME/Library/Application Support/UPSBar"; mkdir -p "$D/nut" "$D/state" ~/Lib
 cp nut/*.conf "$D/nut/"; touch "$D/nut/upsd.users"; chmod 600 "$D/nut/upsd.users"; chmod 700 "$D/state"
 for f in nut/LaunchAgents/*.plist; do envsubst '$HOME $USER' < "$f" > ~/Library/LaunchAgents/$(basename "$f"); launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$(basename "$f"); done
 ./build.sh --install
+```
+
+**Prefer not to build?** Skip `./build.sh --install` and download **`UPSBar-<version>-universal.zip`** from the
+[latest release](https://github.com/coolguy008-coder/UPSBar/releases/latest). It runs on both Apple Silicon and Intel Macs. The `arm64` and `x86_64` zips there are
+smaller single-chip builds of the same app. The app isn't notarized, so clear the quarantine flag once:
+
+```bash
+ditto -x -k ~/Downloads/UPSBar-*-universal.zip ~/Applications
+xattr -dr com.apple.quarantine ~/Applications/UPSBar.app
+open ~/Applications/UPSBar.app
 ```
 
 Check NUT before looking at the app:
