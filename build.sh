@@ -5,10 +5,15 @@
 #   ./build.sh --install           build, then install to ~/Applications and launch
 #   ./build.sh --arch x86_64       build for Intel (also: arm64, universal)
 #   ./build.sh --arch x86_64 --zip build and write build/UPSBar-<version>-<arch>.zip
+#
+# A single-chip build for the other architecture is zipped (or installed), and its .app is not kept in
+# build/: macOS could otherwise launch that copy (under Rosetta) instead of the installed one.
 set -euo pipefail
 cd "${0:A:h}"
 
-ARCH=$(uname -m)
+# uname -m says x86_64 in a Rosetta shell, so ask the hardware.
+if [[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]]; then HOST=arm64; else HOST=x86_64; fi
+ARCH=$HOST
 INSTALL=0
 ZIP=0
 while (( $# )); do
@@ -27,6 +32,10 @@ case "$ARCH" in
 esac
 
 APP=build/UPSBar.app
+if [[ $ARCH != universal && $ARCH != $HOST ]]; then
+  (( INSTALL )) || ZIP=1
+  trap 'rm -rf "$APP"' EXIT   # also cleans up if a later step fails
+fi
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
 SLICES=()
 for a in $ARCHS; do

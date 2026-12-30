@@ -155,7 +155,7 @@ Optional:
 ```bash
 ./build.sh --install          # rebuild and reinstall the app (for this Mac's architecture)
 ./build.sh --arch universal   # build for arm64, x86_64 or universal (Apple Silicon + Intel in one app)
-./build.sh --arch x86_64 --zip   # also write build/UPSBar-<version>-<arch>.zip for a release
+./build.sh --arch x86_64 --zip   # also write build/UPSBar-<version>-<arch>.zip for a release (an app for the other chip is kept only as the zip)
 swift tools/make-icon.swift   # regenerate Resources/AppIcon.icns (+ AppIcon.png preview)
 upsc myups@localhost          # dump all UPS variables
 launchctl kickstart -k gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver   # restart the driver (after editing ups.conf)

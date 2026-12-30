@@ -154,7 +154,7 @@ defaults delete io.github.coolguy008-coder.upsbar
 ```bash
 ./build.sh --install          # สร้างและติดตั้งแอปใหม่ (สำหรับชิปของเครื่องนี้)
 ./build.sh --arch universal   # เลือกชิป: arm64, x86_64 หรือ universal (รวม Apple Silicon กับ Intel ในแอปเดียว)
-./build.sh --arch x86_64 --zip   # สร้างไฟล์ build/UPSBar-<version>-<arch>.zip ไว้แนบ release ด้วย
+./build.sh --arch x86_64 --zip   # สร้างไฟล์ build/UPSBar-<version>-<arch>.zip ไว้แนบ release ด้วย (แอปของชิปที่ไม่ตรงกับเครื่องจะเก็บไว้เฉพาะ zip)
 swift tools/make-icon.swift   # สร้างไอคอน Resources/AppIcon.icns ใหม่ (+ AppIcon.png ไว้ดูตัวอย่าง)
 upsc myups@localhost          # ดูค่าทั้งหมดของ UPS
 launchctl kickstart -k gui/$(id -u)/io.github.coolguy008-coder.upsbar.driver   # เริ่ม driver ใหม่ (หลังแก้ ups.conf)
